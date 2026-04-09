@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>EV Motor Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<h2>⚡ EV Motor Dashboard</h2>
+
+<canvas id="rpmChart" width="400" height="200"></canvas>
+
+<p>Voltage: <span id="voltage"></span> V</p>
+<p>Temperature: <span id="temp"></span> °C</p>
+<p>Current: <span id="current"></span> A</p>
+<p id="alert" style="color:red;"></p>
+
+<h3>Throttle Control</h3>
+<input type="range" min="0" max="4095" value="2000" id="throttleSlider">
+<p>Throttle: <span id="throttleValue">2000</span></p>
+
+<script>
+
+// Chart setup
+const ctx = document.getElementById('rpmChart').getContext('2d');
+
+const rpmChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'RPM',
+      data: [],
+      borderWidth: 2
+    }]
+  },
+  options: {
+    scales: {
+      y: { beginAtZero: true }
+    }
+  }
+});
+
+const throttleSlider = document.getElementById('throttleSlider');
+const throttleDisplay = document.getElementById('throttleValue');
+
+throttleSlider.oninput = async () => {
+  throttleDisplay.innerText = throttleSlider.value;
+
+  await fetch('http://10.109.105.240:3000/setThrottle', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      throttle: parseInt(throttleSlider.value)
+    })
+  });
+};
+
+async function syncThrottle() {
+  try {
+    const res = await fetch('http://10.109.105.240:3000/getThrottle');
+    const data = await res.json();
+    if (data.throttle !== undefined) {
+      throttleSlider.value = data.throttle;
+      throttleDisplay.innerText = data.throttle;
+    }
+  } catch (error) {
+    console.error('Error syncing throttle:', error);
+  }
+}
+
+// Fetch data every 2 seconds
+setInterval(async () => {
+
+  const res = await fetch('http://10.109.105.240:3000/data');
+  const data = await res.json();
+
+  // Update text
+  document.getElementById('voltage').innerText = data.voltage;
+  document.getElementById('temp').innerText = data.temperature;
+  document.getElementById('current').innerText = data.current;
+
+  // Add graph data
+  const time = new Date().toLocaleTimeString();
+
+  rpmChart.data.labels.push(time);
+  rpmChart.data.datasets[0].data.push(data.rpm);
+
+  if (rpmChart.data.labels.length > 10) {
+    rpmChart.data.labels.shift();
+    rpmChart.data.datasets[0].data.shift();
+  }
+
+  rpmChart.update();
+
+  // Alert system
+  if (data.temperature > 60) {
+    document.getElementById('alert').innerText = "⚠️ Overheat!";
+  } else if (data.current > 15) {
+    document.getElementById('alert').innerText = "⚠️ Overload!";
+  } else {
+    document.getElementById('alert').innerText = "";
+  }
+
+}, 2000);
+
+syncThrottle();
+setInterval(syncThrottle, 1000);
+
+</script>
+
+</body>
+</html>
